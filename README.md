@@ -48,7 +48,7 @@ The two schemas share no fields, which is why they have separate tool surfaces r
 | `delete_espresso_profile` | OAuth | Remove a user-created profile. Irreversible — Fellow has no undo |
 | `set_active_espresso_profile` | OAuth | Select the profile shown on the machine's front panel |
 | `watch_espresso_machine` | OAuth | Read-only. Sample the device object during a shot and report every field that changes or is new |
-| `start_espresso_shot` | OAuth | **Experimental.** Sends one of six forms of the start command. The original form is ignored by firmware 2.3.20 and 2.5.15; the rest are untested. Refuses unless the user is at the machine and the expected profile is active. See [the evidence and test plan](docs/series-1-start-stop.md) |
+| `start_espresso_shot` | OAuth | **Experimental.** Sends one of eight forms of the start command. The original form is ignored by firmware 2.3.20 and 2.5.15; the rest are untested. Refuses unless the user is at the machine and the expected profile is active. See [the evidence and test plan](docs/series-1-start-stop.md) |
 | `check_espresso_start_fields` | OAuth | **Experimental.** Ask which fields the start command accepts, using a request Fellow is expected to refuse |
 | `stop_espresso_shot` | OAuth | **Experimental.** Sends one of three forms of the stop command. None has been seen to stop a shot. Not a safety control |
 | `log_espresso_shot` | OAuth | Save a shot you pulled, with a snapshot of the recipe, and get one suggested next change |

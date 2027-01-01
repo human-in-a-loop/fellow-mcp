@@ -878,7 +878,7 @@ function makeServer(headers: Headers, env: Env, seed: FellowClient | null = null
         .enum(START_VARIANTS)
         .default("app")
         .describe(
-          "Which form of the command to send. app: as the Fellow app sends it, no confirm flag. profile: names the active profile. profile-confirmed: same, with the confirm flag. profile-water: also asks for 150 (probably mL) of water, Fellow's minimum and several times a normal espresso, so the user must first confirm a cup that holds at least 300 mL. aiden-route: the Aiden's address, a long shot. original: known to be ignored up to firmware 2.5.15.",
+          "Which form of the command to send. app: as the Fellow app sends it, no confirm flag. profile: names the active profile. profile-confirmed: same, with the confirm flag. profile-water: also asks for 150 (probably mL) of water, Fellow's minimum and several times a normal espresso, so the user must first confirm a cup that holds at least 300 mL. profile-water-confirmed: same, with the confirm flag. aiden-route: the Aiden's address, a long shot. aiden-route-full: the Aiden's address with the same water amount and cup rule as profile-water. original: known to be ignored up to firmware 2.5.15.",
         ),
       watchSeconds: z.coerce
         .number()

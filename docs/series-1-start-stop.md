@@ -27,6 +27,8 @@ The most likely explanation is that Series 1 firmware does not implement remote 
 | `profile-confirmed` | `solo/…/start?confirm=true` `{"profileId": "<active>"}` | For when `profile` is answered with a warning |
 | `profile-water` | `solo/…/start` `{"profileId": "<active>", "amountOfWater": 150}` | The app's complete Aiden request. 150 is the least Fellow accepts, probably mL, so use a cup that holds at least 300 mL |
 | `aiden-route` | `devices/…/start` | The only start address in the app. Will probably be refused for a Series 1 id |
+| `profile-water-confirmed` | `solo/…/start?confirm=true`, same body | `profile-water` with the flag the app adds after a warning |
+| `aiden-route-full` | `devices/…/start`, same body | Address and body exactly as the app builds them for the Aiden |
 | `original` | `solo/…/start?confirm=true` | Known to be ignored. Re-test after firmware updates |
 
 ## Stop forms
@@ -58,8 +60,8 @@ Every command needs someone at the machine, ready to stop it by hand, and a fres
 2. Start `app`. A refusal with a reason is useful: fix that cause before going on.
 3. Start `profile`.
 4. Start `profile-confirmed`, only if `profile` was answered with a warning.
-5. Start `profile-water`, with the large cup.
-6. Start `aiden-route`.
+5. Start `profile-water`, then `profile-water-confirmed`, with the large cup.
+6. Start `aiden-route`, then `aiden-route-full`, with the large cup.
 
 **Afterwards:** set Brew stop back to what it was.
 
