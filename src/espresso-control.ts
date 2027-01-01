@@ -158,13 +158,13 @@ export function startBlocker(
   return null;
 }
 
-export const START_VARIANTS = ["app", "profile", "profile-confirmed", "profile-water", "profile-water-confirmed", "aiden-route", "aiden-route-full", "original"] as const;
+export const START_VARIANTS = ["app", "profile", "profile-confirmed", "profile-water", "profile-water-confirmed", "original"] as const;
 export type StartVariant = (typeof START_VARIANTS)[number];
 
-export const STOP_VARIANTS = ["app", "aiden-route", "original"] as const;
+export const STOP_VARIANTS = ["app", "original"] as const;
 export type StopVariant = (typeof STOP_VARIANTS)[number];
 
-/** Fellow refuses less: "amountOfWater must not be less than 150". Presumably mL. */
+/** Fellow allows 150 to 1500, which is the Aiden's own range in mL. */
 const MIN_WATER = 150;
 
 export function startRequest(variant: StartVariant, profileId: string): SoloCommandRequest {
@@ -184,12 +184,6 @@ export function startRequest(variant: StartVariant, profileId: string): SoloComm
       return { command: "start", body: { profileId, amountOfWater: MIN_WATER } };
     case "profile-water-confirmed":
       return { command: "start", confirm: true, body: { profileId, amountOfWater: MIN_WATER } };
-    // The app has no `solo/` start at all, so this is literally its only route.
-    case "aiden-route":
-      return { command: "start", sharedRoute: true };
-    // Address and body both exactly as the app builds them for the Aiden.
-    case "aiden-route-full":
-      return { command: "start", sharedRoute: true, body: { profileId, amountOfWater: MIN_WATER } };
     // Known to be ignored on 2.3.20 and 2.5.15. Kept to re-test new firmware.
     case "original":
       return { command: "start", confirm: true };
@@ -201,8 +195,6 @@ export function stopRequest(variant: StopVariant): SoloCommandRequest {
     // The app never sends `confirm` with a stop.
     case "app":
       return { command: "stop" };
-    case "aiden-route":
-      return { command: "stop", sharedRoute: true };
     case "original":
       return { command: "stop", confirm: true };
   }
@@ -211,7 +203,7 @@ export function stopRequest(variant: StopVariant): SoloCommandRequest {
 /** `PATCH solo/…/start {"profileId":"5_lever"}` — without the device id. */
 export function describeRequest(req: SoloCommandRequest): string {
   return (
-    `PATCH ${req.sharedRoute ? "" : "solo/"}devices/…/${req.command}${req.confirm ? "?confirm=true" : ""}` +
+    `PATCH solo/devices/…/${req.command}${req.confirm ? "?confirm=true" : ""}` +
     (req.body ? ` ${JSON.stringify(req.body)}` : " (no body)")
   );
 }

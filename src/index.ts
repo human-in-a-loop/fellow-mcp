@@ -863,7 +863,7 @@ function makeServer(headers: Headers, env: Env, seed: FellowClient | null = null
   // ---- start_espresso_shot ----
   server.tool(
     "start_espresso_shot",
-    "EXPERIMENTAL. Ask the Series 1 to start brewing its active profile. This can release near-boiling water under pressure. Only call after the user has said, for THIS shot, that they are standing at the machine with the portafilter locked in and a cup underneath. Never call it on a schedule, from a loop, or to retry a start whose outcome is unclear. Firmware 2.3.20 and 2.5.15 both ignored the original command; the other variants are untested. Each variant needs its own confirmation from the user. Acceptance by the cloud does not mean a shot started — ask the user what happened.",
+    "EXPERIMENTAL. Ask the Series 1 to start brewing its active profile. This can release near-boiling water under pressure. Only call after the user has said, for THIS shot, that they are standing at the machine with the portafilter locked in and a cup underneath. Never call it on a schedule, from a loop, or to retry a start whose outcome is unclear. No variant has been seen to start a shot on firmware 2.5.15, and profile and profile-confirmed are refused for having no water amount. Worth re-testing after a firmware update. Each variant needs its own confirmation from the user. Acceptance by the cloud does not mean a shot started — ask the user what happened.",
     {
       userIsAtMachine: z
         .literal(true)
@@ -878,7 +878,7 @@ function makeServer(headers: Headers, env: Env, seed: FellowClient | null = null
         .enum(START_VARIANTS)
         .default("app")
         .describe(
-          "Which form of the command to send. app: as the Fellow app sends it, no confirm flag. profile: names the active profile. profile-confirmed: same, with the confirm flag. profile-water: also asks for 150 (probably mL) of water, Fellow's minimum and several times a normal espresso, so the user must first confirm a cup that holds at least 300 mL. profile-water-confirmed: same, with the confirm flag. aiden-route: the Aiden's address, a long shot. aiden-route-full: the Aiden's address with the same water amount and cup rule as profile-water. original: known to be ignored up to firmware 2.5.15.",
+          "Which form of the command to send. app: as the Fellow app sends it, no confirm flag. profile: names the active profile. profile-confirmed: same, with the confirm flag. profile-water: also asks for 150 (probably mL) of water, Fellow's minimum and several times a normal espresso, so the user must first confirm a cup that holds at least 300 mL. profile-water-confirmed: same, with the confirm flag. original: known to be ignored up to firmware 2.5.15.",
         ),
       watchSeconds: z.coerce
         .number()
@@ -942,7 +942,7 @@ function makeServer(headers: Headers, env: Env, seed: FellowClient | null = null
         .enum(STOP_VARIANTS)
         .default("app")
         .describe(
-          "Which form of the command to send. app: as the Fellow app sends it. aiden-route: the Aiden's address, a long shot. original: adds the confirm flag; sent once on 2.5.15 with no shot running, so unproven.",
+          "Which form of the command to send. app: as the Fellow app sends it. original: adds the confirm flag; sent once on 2.5.15 with no shot running, so unproven.",
         ),
     },
     { readOnlyHint: false, destructiveHint: true },

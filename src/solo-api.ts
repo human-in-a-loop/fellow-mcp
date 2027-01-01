@@ -115,8 +115,6 @@ export interface SoloCommandRequest {
   command: SoloCommand;
   /** append `?confirm=true` */
   confirm?: boolean;
-  /** use `/v2/devices/…` (the Aiden's route) instead of `/v2/solo/devices/…` */
-  sharedRoute?: boolean;
   body?: Record<string, unknown>;
 }
 
@@ -396,10 +394,9 @@ export class SoloClient {
    */
   async sendCommand(req: SoloCommandRequest): Promise<SoloCommandReply> {
     const { id } = await this.getDevice();
-    const base = req.sharedRoute ? `${API_HOST}/v2` : SOLO_BASE;
     const sentAt = new Date();
     const r = await fetch(
-      `${base}/devices/${id}/${req.command}${req.confirm ? "?confirm=true" : ""}`,
+      `${SOLO_BASE}/devices/${id}/${req.command}${req.confirm ? "?confirm=true" : ""}`,
       {
         method: "PATCH",
         headers: this.headers(),
