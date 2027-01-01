@@ -36,6 +36,15 @@ import {
   startBlocker,
   watchMachine,
 } from "./espresso-control.js";
+import { suggestNext } from "./espresso-dial-in.js";
+import {
+  TASTES,
+  formatShot,
+  recentShots,
+  removeShot,
+  saveShot,
+  snapshotRecipe,
+} from "./shot-log.js";
 import { diffProfileEcho } from "./fellow-schemas.js";
 import { fetchCoffeeDetails } from "./coffee-fetcher.js";
 import { brewingGuidelines } from "./brewing-guidelines.js";
@@ -916,6 +925,75 @@ function makeServer(headers: Headers, env: Env, seed: FellowClient | null = null
     },
   );
 
+  // ---- log_espresso_shot ----
+  server.tool(
+    "log_espresso_shot",
+    "Save a shot the user pulled on the Series 1 to their shot log and suggest ONE next change. Fellow keeps no shot history, so every number must come from the user — ask for what is missing, never estimate it. Stores a snapshot of the recipe. Writes only to this server's log, never to the machine. Any profile change it suggests still needs the user's OK.",
+    {
+      bean: z.string().trim().min(1).max(100).describe("Coffee name. Spell it the same way each time so shots can be compared."),
+      grinder: z.string().trim().min(1).max(60).describe("The user's grinder, e.g. 'Breville Smart Grinder Pro'"),
+      grindSetting: z.coerce.number().min(0).max(1000).describe("The number on the user's own grinder"),
+      doseG: z.coerce.number().min(5).max(30).describe("Dry coffee in grams"),
+      yieldG: z.coerce.number().min(1).max(200).optional().describe("Espresso in the cup, in grams on a scale. Omit if not weighed."),
+      timeS: z.coerce.number().min(1).max(240).describe("Total shot time in seconds including pre-infusion, as shown on the panel"),
+      taste: z.array(z.enum(TASTES)).max(4).default([]).describe("What the user said it tasted like"),
+      rating: z.coerce.number().min(1).max(10).optional(),
+      notes: z.string().max(500).optional(),
+      profile: z.string().min(1).optional().describe("Id or exact title of the profile used. Defaults to the one active now, so set it if the user has switched since."),
+    },
+    { readOnlyHint: false, destructiveHint: false },
+    async ({ profile, ...input }) => {
+      const client = await getSolo();
+      const device = await client.getDevice();
+      const wanted = profile ?? device.activeProfileId;
+      const used = wanted ? await client.findProfile(wanted) : null;
+      if (!used) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: `Shot NOT saved: no espresso profile matched "${wanted ?? "(none active)"}". Run list_espresso_profiles — titles are case-sensitive.` }],
+        };
+      }
+      const earlier = await recentShots(env.AIDEN_OAUTH, device.id);
+      const shot = await saveShot(env.AIDEN_OAUTH, device.id, { ...input, recipe: snapshotRecipe(used) });
+      return {
+        content: [{ type: "text", text: `Saved:\n${formatShot(shot)}\n\nNext: ${suggestNext(shot, earlier)}\n\n(General espresso rules of thumb plus this user's own log. Change one thing at a time.)` }],
+      };
+    },
+  );
+
+  // ---- list_logged_espresso_shots ----
+  server.tool(
+    "list_logged_espresso_shots",
+    "List shots saved with log_espresso_shot, newest first, looking back over the last 100. These are user-reported numbers, not machine readings. A shot saved in the last minute may not show yet.",
+    {
+      bean: z.string().optional().describe("Only shots whose coffee name contains this"),
+      limit: z.coerce.number().int().min(1).max(100).default(20),
+    },
+    { readOnlyHint: true },
+    async ({ bean, limit }) => {
+      const device = await (await getSolo()).getDevice();
+      const shots = (await recentShots(env.AIDEN_OAUTH, device.id, bean)).slice(0, limit);
+      return {
+        content: [{ type: "text", text: shots.length ? shots.map(formatShot).join("\n\n") : "No logged shots found." }],
+      };
+    },
+  );
+
+  // ---- delete_logged_espresso_shot ----
+  server.tool(
+    "delete_logged_espresso_shot",
+    "Delete one entry from the shot log, e.g. to fix a typo by logging it again. Permanent. Confirm with the user first. Does not touch the machine or its profiles.",
+    { id: z.string().regex(/^\d{13}-[0-9a-f]{4}$/).describe("Shot id from list_logged_espresso_shots") },
+    { readOnlyHint: false, destructiveHint: true },
+    async ({ id }) => {
+      const device = await (await getSolo()).getDevice();
+      const shot = await removeShot(env.AIDEN_OAUTH, device.id, id);
+      return shot
+        ? { content: [{ type: "text", text: `Deleted from the log:\n${formatShot(shot)}` }] }
+        : { isError: true, content: [{ type: "text", text: `No logged shot with id ${id}.` }] };
+    },
+  );
+
   // ---- create_espresso_profile ----
   server.tool(
     "create_espresso_profile",
@@ -1264,6 +1342,9 @@ export default {
           "watch_espresso_machine",
           "start_espresso_shot",
           "stop_espresso_shot",
+          "log_espresso_shot",
+          "list_logged_espresso_shots",
+          "delete_logged_espresso_shot",
           "share_espresso_profile",
         ]);
 

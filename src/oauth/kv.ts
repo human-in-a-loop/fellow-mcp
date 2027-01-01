@@ -6,6 +6,9 @@
  *   code:<code>          → auth-code state pre-token-exchange (10 minutes)
  *   token:<access_token> → access-token state with Fellow JWT (1 hour)
  *
+ * The same namespace also holds the espresso shot log under `shot:` (no TTL) —
+ * see src/shot-log.ts.
+ *
  * IMPORTANT: We never store Fellow passwords. Only the JWT Fellow itself
  * issues after we successfully authenticate the user is persisted, and
  * only for the lifetime of the access token.

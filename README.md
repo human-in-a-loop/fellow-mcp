@@ -50,6 +50,9 @@ The two schemas share no fields, which is why they have separate tool surfaces r
 | `watch_espresso_machine` | OAuth | Read-only. Sample the device object during a shot and report every field that changes or is new |
 | `start_espresso_shot` | OAuth | **Experimental.** `PATCH …/start` — ignored by firmware 2.3.20, untested on 2.5.15. Refuses unless the user is at the machine and the expected profile is active |
 | `stop_espresso_shot` | OAuth | **Experimental.** `PATCH …/stop` — the cloud accepts it; whether firmware acts on it is untested. Not a safety control |
+| `log_espresso_shot` | OAuth | Save a shot you pulled, with a snapshot of the recipe, and get one suggested next change |
+| `list_logged_espresso_shots` | OAuth | Your shot log, newest first, filterable by coffee |
+| `delete_logged_espresso_shot` | OAuth | Remove one log entry |
 | `share_espresso_profile` | OAuth | Generate a permanent, non-revocable `brew.link` |
 
 Espresso writes are built by allowlist, because Fellow validates with `forbidNonWhitelisted` — an unanticipated field is a 400, not an ignore. Every write is echo-checked against what was sent, so a 200 that silently saved different values is reported rather than treated as success. No live telemetry, shot history or schedule endpoint was found for the Series 1 on firmware 2.3.20. `watch_espresso_machine` exists to re-check what newer firmware reports.

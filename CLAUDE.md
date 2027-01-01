@@ -25,7 +25,7 @@ Espresso write rules that are easy to get wrong (all learned from live 400s — 
 ## Where things live
 - **This fork is not deployed to Cloudflare.** It runs `wrangler dev` in **local mode (workerd)** as a LAN-only container: Komodo stack `fellow-mcp` on server `infra-lxc` (10.0.1.149), port 8787. The upstream Cloudflare deploy path still works but is unused here.
 - **Deploying a change:** push to the branch, then Komodo **deploy** (recreates on a compose change) or **restart** (re-fetches the branch). The start command hard-resets to `origin/$REPO_REF`, so local edits in the `app` volume are discarded.
-- **State:** none persistent. KV (`AIDEN_OAUTH`) holds only short-lived records — auth codes ≤10min, access tokens ≤1hr, client regs ≤90d. **Only Fellow-issued JWTs are stored, never the Fellow password.**
+- **State:** the espresso shot log (`shot:<device id>:<id>` in KV, no expiry, deleted only on request). Everything else in KV (`AIDEN_OAUTH`) is short-lived — auth codes ≤10min, access tokens ≤1hr, client regs ≤90d. **Only Fellow-issued JWTs are stored, never the Fellow password.**
 - **Secrets:** canary account creds + webhook. Local dev vars in `.dev.vars` (untracked). Never in-repo.
 - **Auth model:** OAuth 2.0 auth-code + PKCE, or `X-Fellow-Email`/`X-Fellow-Password` headers. Password reaches server once at `/oauth/authorize`, exchanged for a Fellow JWT, then discarded.
 - **Profile data** (temperature/ratio priors) is harvested, not folk wisdom — see `data/`. Aiden-oriented; the Series 1 has no equivalent dataset.
@@ -35,6 +35,8 @@ Espresso write rules that are easy to get wrong (all learned from live 400s — 
 - `src/fellow-api.ts` — **Aiden** client (list/create/update/delete/share, device info) + shared device discovery and `apiPrefix()`/`isSolo()`.
 - `src/solo-api.ts` — **Espresso Series 1** client for `/v2/solo/…`: allowlist write bodies, `settingsVersion` stamping, DELETE-with-body, forbidden-property retry, `diffSoloEcho`.
 - `src/espresso-control.ts` — start / stop / watch for the Series 1. A 200 from Fellow never proves the machine acted; commands are sent once and never retried.
+- `src/shot-log.ts` — user-reported espresso shots in KV, scoped by the signed-in account's device id.
+- `src/espresso-dial-in.ts` — one-change-at-a-time suggestion from a shot and the log (general rules of thumb, not Fellow data).
 - `src/solo-validation.ts` — zod contract for espresso pressure profiles + cross-field consistency checks.
 - `src/auth.ts` — Fellow `/auth/login` → JWT.
 - `src/fellow-schemas.ts` — zod contracts for Fellow API responses (drift detection).
