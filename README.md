@@ -47,10 +47,12 @@ The two schemas share no fields, which is why they have separate tool surfaces r
 | `update_espresso_profile` | OAuth | Change any subset of fields; unspecified fields keep their values |
 | `delete_espresso_profile` | OAuth | Remove a user-created profile. Irreversible — Fellow has no undo |
 | `set_active_espresso_profile` | OAuth | Select the profile shown on the machine's front panel |
-| `stop_espresso_shot` | OAuth | **Experimental.** `PATCH …/stop` — the cloud accepts it; whether firmware acts on it is untested. Only fire during a watched shot |
+| `watch_espresso_machine` | OAuth | Read-only. Sample the device object during a shot and report every field that changes or is new |
+| `start_espresso_shot` | OAuth | **Experimental.** `PATCH …/start` — ignored by firmware 2.3.20, untested on 2.5.15. Refuses unless the user is at the machine and the expected profile is active |
+| `stop_espresso_shot` | OAuth | **Experimental.** `PATCH …/stop` — the cloud accepts it; whether firmware acts on it is untested. Not a safety control |
 | `share_espresso_profile` | OAuth | Generate a permanent, non-revocable `brew.link` |
 
-Espresso writes are built by allowlist, because Fellow validates with `forbidNonWhitelisted` — an unanticipated field is a 400, not an ignore. Every write is echo-checked against what was sent, so a 200 that silently saved different values is reported rather than treated as success. Live telemetry, shot history, and schedules are genuinely unavailable on the Series 1 — the endpoints do not exist.
+Espresso writes are built by allowlist, because Fellow validates with `forbidNonWhitelisted` — an unanticipated field is a 400, not an ignore. Every write is echo-checked against what was sent, so a 200 that silently saved different values is reported rather than treated as success. No live telemetry, shot history or schedule endpoint was found for the Series 1 on firmware 2.3.20. `watch_espresso_machine` exists to re-check what newer firmware reports.
 
 ## Example session
 

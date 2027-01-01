@@ -34,6 +34,7 @@ Espresso write rules that are easy to get wrong (all learned from live 400s — 
 - `src/index.ts` — Worker entry: HTTP routing, MCP server, tool registration, header auth.
 - `src/fellow-api.ts` — **Aiden** client (list/create/update/delete/share, device info) + shared device discovery and `apiPrefix()`/`isSolo()`.
 - `src/solo-api.ts` — **Espresso Series 1** client for `/v2/solo/…`: allowlist write bodies, `settingsVersion` stamping, DELETE-with-body, forbidden-property retry, `diffSoloEcho`.
+- `src/espresso-control.ts` — start / stop / watch for the Series 1. A 200 from Fellow never proves the machine acted; commands are sent once and never retried.
 - `src/solo-validation.ts` — zod contract for espresso pressure profiles + cross-field consistency checks.
 - `src/auth.ts` — Fellow `/auth/login` → JWT.
 - `src/fellow-schemas.ts` — zod contracts for Fellow API responses (drift detection).

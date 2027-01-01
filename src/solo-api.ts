@@ -108,6 +108,8 @@ export const SOLO_EDITABLE_FIELDS = [
   "notes",
 ] as const;
 
+export type SoloCommand = "start" | "stop";
+
 export type SoloProfileCategory = "custom" | "fellow" | "drops" | "unknown";
 
 export function categorizeSolo(p: SoloProfile): SoloProfileCategory {
@@ -352,13 +354,36 @@ export class SoloClient {
   }
 
   /**
-   * Ask the machine to end the shot in progress. The route 200-accepts, but
-   * whether firmware acts on it is unknown — under 2.3.20 `start` and `rinse`
-   * were verified no-ops and `stop` was never fired. The caller must confirm
-   * against the front panel. Returns the raw response body for the record.
+   * The Series 1's own device object. Settings, connection state and
+   * maintenance counters; no pressure, flow, temperature or shot timer has
+   * been seen in it so far.
    */
-  async stopShot(): Promise<unknown> {
-    return this.call("PATCH", "/stop?confirm=true");
+  async getState(): Promise<Record<string, unknown>> {
+    const body = await this.call("GET", "");
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new FellowApiError("Unexpected device response", undefined, body);
+    }
+    return body as Record<string, unknown>;
+  }
+
+  /**
+   * Send a brew command. The cloud 200-accepts these, but on firmware 2.3.20
+   * the machine ignored `start` and `rinse`, and `stop` was never fired.
+   *
+   * Never retried: a repeated `start` is a second shot. That is why this opts
+   * out of the forbidden-property retry in `call()`.
+   *
+   * @param stamped  include `settingsVersion`, as every write the machine is
+   *                 known to honour does. The recorded no-op tests sent an
+   *                 empty body, so this variant is untried.
+   */
+  async sendCommand(command: SoloCommand, stamped = false): Promise<unknown> {
+    return this.call(
+      "PATCH",
+      `/${command}?confirm=true`,
+      stamped ? { settingsVersion: stamp() } : undefined,
+      0,
+    );
   }
 
   /**

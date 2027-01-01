@@ -30,6 +30,12 @@ import {
   soloUpdateFields,
   checkSoloConsistency,
 } from "./solo-validation.js";
+import {
+  formatWatch,
+  sendCommand,
+  startBlocker,
+  watchMachine,
+} from "./espresso-control.js";
 import { diffProfileEcho } from "./fellow-schemas.js";
 import { fetchCoffeeDetails } from "./coffee-fetcher.js";
 import { brewingGuidelines } from "./brewing-guidelines.js";
@@ -820,27 +826,92 @@ function makeServer(headers: Headers, env: Env, seed: FellowClient | null = null
     },
   );
 
+  // ---- watch_espresso_machine ----
+  server.tool(
+    "watch_espresso_machine",
+    "Read-only. Sample the Series 1's device object every few seconds and report every field that changes, plus any field not seen on earlier firmware. Use it while the user pulls a shot by hand to find out whether this firmware exposes shot data or counters. No live pressure, flow or temperature has ever been seen here; 'no field changed' is a real result, so report it as one. Sends nothing to the machine.",
+    {
+      seconds: z.coerce
+        .number()
+        .int()
+        .min(5)
+        .max(90)
+        .default(60)
+        .describe("How long to watch. Cover the whole shot plus ~20s, since counters may update afterwards."),
+    },
+    { readOnlyHint: true },
+    async ({ seconds }) => {
+      const client = await getSolo();
+      return { content: [{ type: "text", text: formatWatch(await watchMachine(client, seconds)) }] };
+    },
+  );
+
+  // ---- start_espresso_shot ----
+  server.tool(
+    "start_espresso_shot",
+    "EXPERIMENTAL. Ask the Series 1 to start brewing its active profile. This can release near-boiling water under pressure. Only call after the user has said, for THIS shot, that they are standing at the machine with the portafilter locked in and a cup underneath. Never call it on a schedule, from a loop, or to retry a start whose outcome is unclear. Firmware 2.3.20 ignored this command; 2.5.15 is untested. Acceptance by the cloud does not mean a shot started — ask the user what happened.",
+    {
+      userIsAtMachine: z
+        .literal(true)
+        .describe(
+          "Must be true, and only if the user just confirmed they are at the machine, portafilter locked in, cup in place, ready for this one shot.",
+        ),
+      expectedProfile: z
+        .string()
+        .min(1)
+        .describe("Id or exact title of the profile the user expects to brew. The start is refused if a different one is active."),
+      stamped: boolish
+        .default(false)
+        .describe("Include settingsVersion in the command. Leave false first; try true as a separate test only if the plain command was ignored."),
+      watchSeconds: z.coerce
+        .number()
+        .int()
+        .min(0)
+        .max(30)
+        .default(10)
+        .describe("How long to record device changes after sending"),
+    },
+    { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+    async ({ expectedProfile, stamped, watchSeconds }) => {
+      const client = await getSolo();
+      const [before, expected] = await Promise.all([
+        client.getState(),
+        client.findProfile(expectedProfile),
+      ]);
+      const blocker = startBlocker(before, expected, expectedProfile);
+      if (blocker) {
+        return { isError: true, content: [{ type: "text", text: `Start NOT sent. ${blocker}` }] };
+      }
+      const outcome = await sendCommand(client, "start", stamped);
+      const parts = [outcome.text];
+      if (outcome.result !== "rejected" && watchSeconds > 0) {
+        parts.push(formatWatch(await watchMachine(client, watchSeconds, before)));
+      }
+      return {
+        isError: outcome.result !== "accepted",
+        content: [{ type: "text", text: parts.join("\n\n") }],
+      };
+    },
+  );
+
   // ---- stop_espresso_shot ----
   server.tool(
     "stop_espresso_shot",
-    "Ask the Fellow Espresso Series 1 to stop the shot currently running. EXPERIMENTAL: Fellow's cloud accepts this call (HTTP 200) but on firmware 2.3.20 the sibling start/rinse commands were ignored by the machine, and stop has never been tested. Only call while a shot is actually in progress and someone is watching the machine — the front panel is the only proof it worked. Harmless when idle. Returns the raw API response and the time the call was made so the result can be matched against the shot clock.",
-    {},
-    async () => {
+    "EXPERIMENTAL. Ask the Series 1 to stop the shot currently running. Never confirmed to work on any firmware, so it is NOT a safety control: the user must be at the machine, ready to stop it by hand. Only call during a shot someone is watching. Acceptance by the cloud does not mean the pump stopped — ask the user for the shot time shown on the panel.",
+    {
+      stamped: boolish
+        .default(false)
+        .describe("Include settingsVersion in the command. Leave false first; try true as a separate test only if the plain command was ignored."),
+    },
+    { readOnlyHint: false, destructiveHint: true },
+    async ({ stamped }) => {
+      // Nothing optional happens before the command: every extra read is
+      // another moment the pump keeps running.
       const client = await getSolo();
-      const sentAt = new Date();
-      const body = await client.stopShot();
-      const returnedAt = new Date();
+      const outcome = await sendCommand(client, "stop", stamped);
       return {
-        content: [
-          {
-            type: "text",
-            text: [
-              `Stop command accepted by Fellow's cloud at ${sentAt.toISOString()} (round trip ${returnedAt.getTime() - sentAt.getTime()} ms).`,
-              `That only proves the API took it — check the machine: did the pump stop? Note the shot time on the panel.`,
-              `Raw response: ${JSON.stringify(body)}`,
-            ].join("\n"),
-          },
-        ],
+        isError: outcome.result !== "accepted",
+        content: [{ type: "text", text: outcome.text }],
       };
     },
   );
@@ -1190,6 +1261,8 @@ export default {
           "update_espresso_profile",
           "delete_espresso_profile",
           "set_active_espresso_profile",
+          "watch_espresso_machine",
+          "start_espresso_shot",
           "stop_espresso_shot",
           "share_espresso_profile",
         ]);
