@@ -888,7 +888,10 @@ function makeServer(headers: Headers, env: Env, seed: FellowClient | null = null
         .default(10)
         .describe("How long to record device changes after sending"),
     },
-    { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+    // Not "destructive" in the MCP sense: it deletes and overwrites nothing.
+    // Claude.ai offers no "Always allow" for tools marked destructive, and the
+    // owner wants to choose that. It stays a write tool, so it asks by default.
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     async ({ expectedProfile, variant, watchSeconds }) => {
       const client = await getSolo();
       const [before, expected] = await Promise.all([
