@@ -858,7 +858,7 @@ function makeServer(headers: Headers, env: Env, seed: FellowClient | null = null
   // ---- start_espresso_shot ----
   server.tool(
     "start_espresso_shot",
-    "EXPERIMENTAL. Ask the Series 1 to start brewing its active profile. This can release near-boiling water under pressure. Only call after the user has said, for THIS shot, that they are standing at the machine with the portafilter locked in and a cup underneath. Never call it on a schedule, from a loop, or to retry a start whose outcome is unclear. Firmware 2.3.20 ignored this command; 2.5.15 is untested. Acceptance by the cloud does not mean a shot started — ask the user what happened.",
+    "EXPERIMENTAL. Ask the Series 1 to start brewing its active profile. This can release near-boiling water under pressure. Only call after the user has said, for THIS shot, that they are standing at the machine with the portafilter locked in and a cup underneath. Never call it on a schedule, from a loop, or to retry a start whose outcome is unclear. KNOWN NOT TO WORK on firmware 2.3.20 and 2.5.15: the cloud accepted the command and the machine did nothing. Tell the user that before offering it; it is worth one new try only after a firmware update. Acceptance by the cloud does not mean a shot started — ask the user what happened.",
     {
       userIsAtMachine: z
         .literal(true)
@@ -869,9 +869,6 @@ function makeServer(headers: Headers, env: Env, seed: FellowClient | null = null
         .string()
         .min(1)
         .describe("Id or exact title of the profile the user expects to brew. The start is refused if a different one is active."),
-      stamped: boolish
-        .default(false)
-        .describe("Include settingsVersion in the command. Leave false first; try true as a separate test only if the plain command was ignored."),
       watchSeconds: z.coerce
         .number()
         .int()
@@ -881,7 +878,7 @@ function makeServer(headers: Headers, env: Env, seed: FellowClient | null = null
         .describe("How long to record device changes after sending"),
     },
     { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
-    async ({ expectedProfile, stamped, watchSeconds }) => {
+    async ({ expectedProfile, watchSeconds }) => {
       const client = await getSolo();
       const [before, expected] = await Promise.all([
         client.getState(),
@@ -891,7 +888,7 @@ function makeServer(headers: Headers, env: Env, seed: FellowClient | null = null
       if (blocker) {
         return { isError: true, content: [{ type: "text", text: `Start NOT sent. ${blocker}` }] };
       }
-      const outcome = await sendCommand(client, "start", stamped);
+      const outcome = await sendCommand(client, "start");
       const parts = [outcome.text];
       if (outcome.result !== "rejected" && watchSeconds > 0) {
         parts.push(formatWatch(await watchMachine(client, watchSeconds, before)));
@@ -907,17 +904,13 @@ function makeServer(headers: Headers, env: Env, seed: FellowClient | null = null
   server.tool(
     "stop_espresso_shot",
     "EXPERIMENTAL. Ask the Series 1 to stop the shot currently running. Never confirmed to work on any firmware, so it is NOT a safety control: the user must be at the machine, ready to stop it by hand. Only call during a shot someone is watching. Acceptance by the cloud does not mean the pump stopped — ask the user for the shot time shown on the panel.",
-    {
-      stamped: boolish
-        .default(false)
-        .describe("Include settingsVersion in the command. Leave false first; try true as a separate test only if the plain command was ignored."),
-    },
+    {},
     { readOnlyHint: false, destructiveHint: true },
-    async ({ stamped }) => {
+    async () => {
       // Nothing optional happens before the command: every extra read is
       // another moment the pump keeps running.
       const client = await getSolo();
-      const outcome = await sendCommand(client, "stop", stamped);
+      const outcome = await sendCommand(client, "stop");
       return {
         isError: outcome.result !== "accepted",
         content: [{ type: "text", text: outcome.text }],

@@ -2,10 +2,13 @@
  * Start / stop / watch for the Espresso Series 1.
  *
  * Everything here is built around one fact: a 200 from Fellow's cloud does not
- * mean the machine did anything. On firmware 2.3.20 `start` and `rinse` were
- * accepted and ignored; `stop` was never tried. 2.5.15 is untested. So these
- * helpers report what was sent and what the device object did afterwards, and
- * never claim that a shot started or stopped.
+ * mean the machine did anything. Firmware 2.3.20 ignored `start` and `rinse`
+ * after the cloud accepted them, and 2.5.15 did the same with `start` when
+ * tried on a real, heated machine on 2027-01-01 (the device object stayed
+ * unchanged for 29 s). `stop` has only been sent with no shot known to be
+ * running, so it is still unproven. So these helpers report what was sent and
+ * what the device object did afterwards, and never claim that a shot started
+ * or stopped.
  */
 
 import { FellowApiError } from "./fellow-api.js";
@@ -161,11 +164,10 @@ export interface CommandOutcome {
 export async function sendCommand(
   client: SoloClient,
   command: SoloCommand,
-  stamped: boolean,
 ): Promise<CommandOutcome> {
   const sentAt = new Date();
   try {
-    const body = await client.sendCommand(command, stamped);
+    const body = await client.sendCommand(command);
     return {
       result: "accepted",
       text:

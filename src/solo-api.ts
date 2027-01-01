@@ -373,15 +373,14 @@ export class SoloClient {
    * Never retried: a repeated `start` is a second shot. That is why this opts
    * out of the forbidden-property retry in `call()`.
    *
-   * @param stamped  include `settingsVersion`, as every write the machine is
-   *                 known to honour does. The recorded no-op tests sent an
-   *                 empty body, so this variant is untried.
+   * Sent with no body: Fellow refuses a `start` carrying `settingsVersion`
+   * (400, "property settingsVersion should not exist"), unlike profile writes.
    */
-  async sendCommand(command: SoloCommand, stamped = false): Promise<unknown> {
+  async sendCommand(command: SoloCommand): Promise<unknown> {
     return this.call(
       "PATCH",
       `/${command}?confirm=true`,
-      stamped ? { settingsVersion: stamp() } : undefined,
+      undefined,
       0,
     );
   }
