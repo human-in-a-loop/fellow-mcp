@@ -936,6 +936,45 @@ function makeServer(headers: Headers, env: Env, seed: FellowClient | null = null
     },
   );
 
+  // ---- rinse_espresso_group ----
+  server.tool(
+    "rinse_espresso_group",
+    "EXPERIMENTAL. Ask the Series 1 to run its grouphead rinse. This can release hot water for several seconds. Only call after the user has said they are at the machine with a cup or the drip tray under the grouphead. Send once; never retry or loop. Firmware 2.3.20 ignored this command. Acceptance by the cloud does not mean the machine rinsed — ask the user what happened.",
+    {
+      userIsAtMachine: z
+        .literal(true)
+        .describe("Must be true, and only if the user just confirmed they are at the machine and ready for hot water."),
+      watchSeconds: z.coerce
+        .number()
+        .int()
+        .min(0)
+        .max(30)
+        .default(10)
+        .describe("How long to record device changes after sending"),
+    },
+    // Labelled like start: it takes real action but deletes nothing.
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+    async ({ watchSeconds }) => {
+      const client = await getSolo();
+      const before = await client.getState();
+      if (before.isConnected !== true) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: "Rinse NOT sent. The Series 1 is not reporting as connected." }],
+        };
+      }
+      const outcome = await sendCommand(client, { command: "rinse" });
+      const parts = [outcome.text];
+      if (outcome.result !== "rejected" && watchSeconds > 0) {
+        parts.push(formatWatch(await watchMachine(client, watchSeconds, before)));
+      }
+      return {
+        isError: outcome.result !== "accepted",
+        content: [{ type: "text", text: parts.join("\n\n") }],
+      };
+    },
+  );
+
   // ---- stop_espresso_shot ----
   server.tool(
     "stop_espresso_shot",
@@ -1378,6 +1417,7 @@ export default {
           "watch_espresso_machine",
           "start_espresso_shot",
           "check_espresso_start_fields",
+          "rinse_espresso_group",
           "stop_espresso_shot",
           "log_espresso_shot",
           "list_logged_espresso_shots",

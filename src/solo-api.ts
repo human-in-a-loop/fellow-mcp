@@ -108,7 +108,7 @@ export const SOLO_EDITABLE_FIELDS = [
   "notes",
 ] as const;
 
-export type SoloCommand = "start" | "stop";
+export type SoloCommand = "start" | "stop" | "rinse";
 
 /** The exact shape of one brew command. Variants live in espresso-control.ts. */
 export interface SoloCommandRequest {

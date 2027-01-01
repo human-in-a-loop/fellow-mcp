@@ -50,6 +50,7 @@ The two schemas share no fields, which is why they have separate tool surfaces r
 | `watch_espresso_machine` | OAuth | Read-only. Sample the device object during a shot and report every field that changes or is new |
 | `start_espresso_shot` | OAuth | **Experimental.** Sends one of six forms of the start command. None has been seen to start a shot on firmware 2.5.15. Refuses unless the user is at the machine and the expected profile is active. See [the evidence and test plan](docs/series-1-start-stop.md) |
 | `check_espresso_start_fields` | OAuth | **Experimental.** Ask which fields the start command accepts, using a request Fellow is expected to refuse |
+| `rinse_espresso_group` | OAuth | **Experimental.** Ask the machine to run its grouphead rinse. Ignored by firmware 2.3.20 |
 | `stop_espresso_shot` | OAuth | **Experimental.** Sends one of two forms of the stop command. None has been seen to stop a shot. Not a safety control |
 | `log_espresso_shot` | OAuth | Save a shot you pulled, with a snapshot of the recipe, and get one suggested next change |
 | `list_logged_espresso_shots` | OAuth | Your shot log, newest first, filterable by coffee |
