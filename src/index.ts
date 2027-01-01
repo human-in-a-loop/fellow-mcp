@@ -1388,8 +1388,18 @@ export default {
           try {
             const cloned = request.clone();
             const body = (await cloned.json()) as { method?: string; params?: { name?: string } };
-            // tools/list and initialize are public so clients can discover capabilities
+            // tools/list is public so clients can discover capabilities.
             if (body.method === "tools/call" && FELLOW_AUTH_TOOLS.has(body.params?.name ?? "")) {
+              needsAuth = true;
+            }
+            // Connecting with no credentials at all must fail. Otherwise Claude.ai
+            // files the connector as needing no sign-in, never shows the login
+            // page, and every Fellow tool then fails with no way to fix it.
+            if (
+              body.method === "initialize" &&
+              !request.headers.has("Authorization") &&
+              !request.headers.has("X-Fellow-Email")
+            ) {
               needsAuth = true;
             }
           } catch {
