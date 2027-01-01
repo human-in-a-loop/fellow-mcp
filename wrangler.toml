@@ -1,4 +1,4 @@
-name = "fellow-mcp"
+name = "fellow-mcp-live"
 main = "src/index.ts"
 compatibility_date = "2025-01-15"
 compatibility_flags = ["nodejs_compat"]
@@ -27,4 +27,3 @@ mode = "smart"
 # Nothing in here is a Fellow password — only short-lived JWTs Fellow itself issues.
 [[kv_namespaces]]
 binding = "AIDEN_OAUTH"
-id = "e76f6888fc034d219100314dc6f75717"
