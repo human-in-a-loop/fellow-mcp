@@ -158,11 +158,14 @@ export function startBlocker(
   return null;
 }
 
-export const START_VARIANTS = ["app", "profile", "profile-confirmed", "aiden-route", "original"] as const;
+export const START_VARIANTS = ["app", "profile", "profile-confirmed", "profile-water", "aiden-route", "original"] as const;
 export type StartVariant = (typeof START_VARIANTS)[number];
 
 export const STOP_VARIANTS = ["app", "aiden-route", "original"] as const;
 export type StopVariant = (typeof STOP_VARIANTS)[number];
+
+/** Fellow refuses less: "amountOfWater must not be less than 150". Presumably mL. */
+const MIN_WATER = 150;
 
 export function startRequest(variant: StartVariant, profileId: string): SoloCommandRequest {
   switch (variant) {
@@ -171,11 +174,14 @@ export function startRequest(variant: StartVariant, profileId: string): SoloComm
     case "app":
       return { command: "start" };
     // The app's other start names the recipe. `amountOfWater` is left out: a
-    // Series 1 profile sets its own yield through dose and ratio.
+    // Series 1 profile sets its own yield, and Fellow's minimum is far above it.
     case "profile":
       return { command: "start", body: { profileId } };
     case "profile-confirmed":
       return { command: "start", confirm: true, body: { profileId } };
+    // The app's complete Aiden request. Could dispense the full amount.
+    case "profile-water":
+      return { command: "start", body: { profileId, amountOfWater: MIN_WATER } };
     // The app has no `solo/` start at all, so this is literally its only route.
     case "aiden-route":
       return { command: "start", sharedRoute: true };

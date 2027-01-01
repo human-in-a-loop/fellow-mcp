@@ -11,6 +11,7 @@ We have found no report of anyone starting or stopping a Series 1 shot over Fell
 | The Fellow app (Android 1.4.6) has no Series 1 start, stop, rinse or clean. Those calls are built as `/devices/{id}/…`, never `/solo/devices/{id}/…`, and the string `remoteBrewing` does not appear in the app | app bundle |
 | On the Aiden, the app sends `/start` with `{profileId, amountOfWater}`, or with no body for Instant Brew. It adds `?confirm=true` only from the screen that lists brewing problems | app bundle |
 | The app's stop is `/stop` with no body and no `confirm` | app bundle |
+| `start` allows exactly the Aiden's two fields, `profileId` and `amountOfWater` (at least 150). It refuses `dose`, `ratio`, `volume`, `duration` and the other names we tried | our field check |
 | On the Aiden, the cloud can refuse a start with a reason: the app handles 405, 409 and a reply carrying the machine's state | app bundle |
 | Aiden firmware before 1.5.16 accepted a start and ignored it, as the Series 1 does now | [FellowAiden-HomeAssistant](https://github.com/kristofferR/FellowAiden-HomeAssistant) |
 | On the Aiden, a working start returns the profile and water amount. On the Series 1 the reply is empty | same project, our tests |
@@ -24,6 +25,7 @@ The most likely explanation is that Series 1 firmware does not implement remote 
 | `app` | `solo/…/start` | No `confirm`, as the app sends first. `confirm` may be hiding a reason the cloud would otherwise give |
 | `profile` | `solo/…/start` `{"profileId": "<active>"}` | Names the recipe, as the app does for the Aiden. An empty start may leave the machine with nothing to brew |
 | `profile-confirmed` | `solo/…/start?confirm=true` `{"profileId": "<active>"}` | For when `profile` is answered with a warning |
+| `profile-water` | `solo/…/start` `{"profileId": "<active>", "amountOfWater": 150}` | The app's complete Aiden request. 150 is the least Fellow accepts, probably mL, so use a cup that holds at least 300 mL |
 | `aiden-route` | `devices/…/start` | The only start address in the app. Will probably be refused for a Series 1 id |
 | `original` | `solo/…/start?confirm=true` | Known to be ignored. Re-test after firmware updates |
 
@@ -56,7 +58,8 @@ Every command needs someone at the machine, ready to stop it by hand, and a fres
 2. Start `app`. A refusal with a reason is useful: fix that cause before going on.
 3. Start `profile`.
 4. Start `profile-confirmed`, only if `profile` was answered with a warning.
-5. Start `aiden-route`.
+5. Start `profile-water`, with the large cup.
+6. Start `aiden-route`.
 
 **Afterwards:** set Brew stop back to what it was.
 
@@ -72,3 +75,5 @@ Times are UTC.
 | 2027-01-01 19:39 | 2.5.15 | stop `original` | accepted, empty | unknown: no shot seen running |
 | 2027-01-01 19:41 | 2.5.15 | start `original` | accepted, empty | nothing. No device field changed in 29 s |
 | 2027-01-01 | 2.5.15 | start with `settingsVersion` | refused, 400 | not reached |
+| 2027-01-01 21:56 | 2.5.15 | start `app` | accepted, empty | nothing. No device field changed in 29 s |
+| 2027-01-01 21:58 | 2.5.15 | field check | refused, 400, as intended | not reached |
