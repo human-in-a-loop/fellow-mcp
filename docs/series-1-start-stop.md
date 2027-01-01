@@ -82,3 +82,5 @@ Times are UTC.
 | 2027-01-01 22:17 | 2.5.15 | start `profile-water-confirmed` | accepted, empty | nothing |
 | 2027-01-01 22:19 | 2.5.15 | start at the Aiden's address, with and without a body | refused, 404, `Device could not be found` | not reached |
 | 2027-01-01 22:19 | 2.5.15 | set Lever active again, then start `profile-water` | accepted, empty | no shot reported |
+| 2027-01-01 22:26 | 2.5.15 | start `profile-water` | accepted, empty | no shot reported |
+| 2027-01-01 22:44 | 2.5.15 | start `app`, sent about 17 minutes after it was requested because the session stalled | accepted, empty | not known yet |
