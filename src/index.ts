@@ -31,9 +31,14 @@ import {
   checkSoloConsistency,
 } from "./solo-validation.js";
 import {
+  START_VARIANTS,
+  STOP_VARIANTS,
+  checkStartFields,
   formatWatch,
   sendCommand,
   startBlocker,
+  startRequest,
+  stopRequest,
   watchMachine,
 } from "./espresso-control.js";
 import { suggestNext } from "./espresso-dial-in.js";
@@ -858,7 +863,7 @@ function makeServer(headers: Headers, env: Env, seed: FellowClient | null = null
   // ---- start_espresso_shot ----
   server.tool(
     "start_espresso_shot",
-    "EXPERIMENTAL. Ask the Series 1 to start brewing its active profile. This can release near-boiling water under pressure. Only call after the user has said, for THIS shot, that they are standing at the machine with the portafilter locked in and a cup underneath. Never call it on a schedule, from a loop, or to retry a start whose outcome is unclear. Firmware 2.3.20 ignored this command; 2.5.15 is untested. Acceptance by the cloud does not mean a shot started — ask the user what happened.",
+    "EXPERIMENTAL. Ask the Series 1 to start brewing its active profile. This can release near-boiling water under pressure. Only call after the user has said, for THIS shot, that they are standing at the machine with the portafilter locked in and a cup underneath. Never call it on a schedule, from a loop, or to retry a start whose outcome is unclear. Firmware 2.3.20 and 2.5.15 both ignored the original command; the other variants are untested. Each variant needs its own confirmation from the user. Acceptance by the cloud does not mean a shot started — ask the user what happened.",
     {
       userIsAtMachine: z
         .literal(true)
@@ -869,9 +874,12 @@ function makeServer(headers: Headers, env: Env, seed: FellowClient | null = null
         .string()
         .min(1)
         .describe("Id or exact title of the profile the user expects to brew. The start is refused if a different one is active."),
-      stamped: boolish
-        .default(false)
-        .describe("Include settingsVersion in the command. Leave false first; try true as a separate test only if the plain command was ignored."),
+      variant: z
+        .enum(START_VARIANTS)
+        .default("app")
+        .describe(
+          "Which form of the command to send. app: as the Fellow app sends it, no confirm flag. profile: names the active profile. profile-confirmed: same, with the confirm flag. aiden-route: the Aiden's address, a long shot. original: known to be ignored up to firmware 2.5.15.",
+        ),
       watchSeconds: z.coerce
         .number()
         .int()
@@ -881,17 +889,20 @@ function makeServer(headers: Headers, env: Env, seed: FellowClient | null = null
         .describe("How long to record device changes after sending"),
     },
     { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
-    async ({ expectedProfile, stamped, watchSeconds }) => {
+    async ({ expectedProfile, variant, watchSeconds }) => {
       const client = await getSolo();
       const [before, expected] = await Promise.all([
         client.getState(),
         client.findProfile(expectedProfile),
       ]);
       const blocker = startBlocker(before, expected, expectedProfile);
-      if (blocker) {
-        return { isError: true, content: [{ type: "text", text: `Start NOT sent. ${blocker}` }] };
+      if (blocker || !expected?.id) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: `Start NOT sent. ${blocker ?? "The profile has no id."}` }],
+        };
       }
-      const outcome = await sendCommand(client, "start", stamped);
+      const outcome = await sendCommand(client, startRequest(variant, expected.id));
       const parts = [outcome.text];
       if (outcome.result !== "rejected" && watchSeconds > 0) {
         parts.push(formatWatch(await watchMachine(client, watchSeconds, before)));
@@ -903,21 +914,43 @@ function makeServer(headers: Headers, env: Env, seed: FellowClient | null = null
     },
   );
 
+  // ---- check_espresso_start_fields ----
+  server.tool(
+    "check_espresso_start_fields",
+    "EXPERIMENTAL. Find out which fields Fellow's start command accepts, without starting a shot. Sends one start that includes a field Fellow is known to refuse, so the whole request should be refused and the refusal names every field that is not allowed. That refusal is observed behaviour, not a guarantee, so only call after the user has said they are standing at the machine with the portafilter locked in and a cup underneath. Send once; never retry.",
+    {
+      userIsAtMachine: z
+        .literal(true)
+        .describe("Must be true, and only if the user just confirmed they are at the machine, portafilter locked in, cup in place."),
+    },
+    { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+    async () => {
+      const outcome = await checkStartFields(await getSolo());
+      return {
+        isError: outcome.result !== "rejected",
+        content: [{ type: "text", text: outcome.text }],
+      };
+    },
+  );
+
   // ---- stop_espresso_shot ----
   server.tool(
     "stop_espresso_shot",
     "EXPERIMENTAL. Ask the Series 1 to stop the shot currently running. Never confirmed to work on any firmware, so it is NOT a safety control: the user must be at the machine, ready to stop it by hand. Only call during a shot someone is watching. Acceptance by the cloud does not mean the pump stopped — ask the user for the shot time shown on the panel.",
     {
-      stamped: boolish
-        .default(false)
-        .describe("Include settingsVersion in the command. Leave false first; try true as a separate test only if the plain command was ignored."),
+      variant: z
+        .enum(STOP_VARIANTS)
+        .default("app")
+        .describe(
+          "Which form of the command to send. app: as the Fellow app sends it. aiden-route: the Aiden's address, a long shot. original: adds the confirm flag; sent once on 2.5.15 with no shot running, so unproven.",
+        ),
     },
     { readOnlyHint: false, destructiveHint: true },
-    async ({ stamped }) => {
+    async ({ variant }) => {
       // Nothing optional happens before the command: every extra read is
       // another moment the pump keeps running.
       const client = await getSolo();
-      const outcome = await sendCommand(client, "stop", stamped);
+      const outcome = await sendCommand(client, stopRequest(variant));
       return {
         isError: outcome.result !== "accepted",
         content: [{ type: "text", text: outcome.text }],
@@ -1341,6 +1374,7 @@ export default {
           "set_active_espresso_profile",
           "watch_espresso_machine",
           "start_espresso_shot",
+          "check_espresso_start_fields",
           "stop_espresso_shot",
           "log_espresso_shot",
           "list_logged_espresso_shots",

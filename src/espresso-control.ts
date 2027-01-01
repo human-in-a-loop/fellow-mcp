@@ -2,14 +2,21 @@
  * Start / stop / watch for the Espresso Series 1.
  *
  * Everything here is built around one fact: a 200 from Fellow's cloud does not
- * mean the machine did anything. On firmware 2.3.20 `start` and `rinse` were
- * accepted and ignored; `stop` was never tried. 2.5.15 is untested. So these
- * helpers report what was sent and what the device object did afterwards, and
- * never claim that a shot started or stopped.
+ * mean the machine did anything. The original `start` was accepted and ignored
+ * on firmware 2.3.20 and 2.5.15. So these helpers report what was sent, what
+ * Fellow replied and what the device object did afterwards, and never claim
+ * that a shot started or stopped.
+ *
+ * The evidence behind each variant, and the order to try them in, is in
+ * docs/series-1-start-stop.md.
  */
 
-import { FellowApiError } from "./fellow-api.js";
-import type { SoloClient, SoloCommand } from "./solo-api.js";
+import {
+  forbiddenProperties,
+  type SoloClient,
+  type SoloCommandReply,
+  type SoloCommandRequest,
+} from "./solo-api.js";
 
 export type DeviceState = Record<string, unknown>;
 
@@ -151,40 +158,166 @@ export function startBlocker(
   return null;
 }
 
+export const START_VARIANTS = ["app", "profile", "profile-confirmed", "aiden-route", "original"] as const;
+export type StartVariant = (typeof START_VARIANTS)[number];
+
+export const STOP_VARIANTS = ["app", "aiden-route", "original"] as const;
+export type StopVariant = (typeof STOP_VARIANTS)[number];
+
+export function startRequest(variant: StartVariant, profileId: string): SoloCommandRequest {
+  switch (variant) {
+    // What the Fellow app sends first for the Aiden's Instant Brew. It adds
+    // `confirm` only after the cloud has answered with a warning.
+    case "app":
+      return { command: "start" };
+    // The app's other start names the recipe. `amountOfWater` is left out: a
+    // Series 1 profile sets its own yield through dose and ratio.
+    case "profile":
+      return { command: "start", body: { profileId } };
+    case "profile-confirmed":
+      return { command: "start", confirm: true, body: { profileId } };
+    // The app has no `solo/` start at all, so this is literally its only route.
+    case "aiden-route":
+      return { command: "start", sharedRoute: true };
+    // Known to be ignored on 2.3.20 and 2.5.15. Kept to re-test new firmware.
+    case "original":
+      return { command: "start", confirm: true };
+  }
+}
+
+export function stopRequest(variant: StopVariant): SoloCommandRequest {
+  switch (variant) {
+    // The app never sends `confirm` with a stop.
+    case "app":
+      return { command: "stop" };
+    case "aiden-route":
+      return { command: "stop", sharedRoute: true };
+    case "original":
+      return { command: "stop", confirm: true };
+  }
+}
+
+/** `PATCH solo/…/start {"profileId":"5_lever"}` — without the device id. */
+export function describeRequest(req: SoloCommandRequest): string {
+  return (
+    `PATCH ${req.sharedRoute ? "" : "solo/"}devices/…/${req.command}${req.confirm ? "?confirm=true" : ""}` +
+    (req.body ? ` ${JSON.stringify(req.body)}` : " (no body)")
+  );
+}
+
 export interface CommandOutcome {
-  /** accepted = cloud said 2xx; rejected = it refused; unknown = no answer */
+  /** accepted = cloud said 2xx; rejected = it refused; unknown = no clear answer */
   result: "accepted" | "rejected" | "unknown";
   text: string;
+  /** Fellow's parsed reply body, when one arrived */
+  body?: unknown;
+}
+
+const MAX_REPLY_CHARS = 1500;
+
+function formatReply(reply: SoloCommandReply): string {
+  const raw = JSON.stringify(reply.body);
+  return raw.length > MAX_REPLY_CHARS ? `${raw.slice(0, MAX_REPLY_CHARS)}… (cut short)` : raw;
 }
 
 /** Send one command exactly once and describe only what is actually known. */
 export async function sendCommand(
   client: SoloClient,
-  command: SoloCommand,
-  stamped: boolean,
+  req: SoloCommandRequest,
 ): Promise<CommandOutcome> {
-  const sentAt = new Date();
+  const sent = describeRequest(req);
+  // Resolve the device first, so that failing to do so is never reported as
+  // a command that might have gone out.
+  await client.getDevice();
+  let reply: SoloCommandReply;
   try {
-    const body = await client.sendCommand(command, stamped);
-    return {
-      result: "accepted",
-      text:
-        `Fellow's cloud accepted "${command}" sent at ${sentAt.toISOString()} ` +
-        `(round trip ${Date.now() - sentAt.getTime()} ms). This does NOT prove the machine acted — ` +
-        `ask the user what the panel and pump did.\nRaw response: ${JSON.stringify(body)}`,
-    };
+    reply = await client.sendCommand(req);
   } catch (err) {
-    if (err instanceof FellowApiError && err.status && err.status < 500) {
-      return {
-        result: "rejected",
-        text: `Fellow's cloud refused "${command}" (HTTP ${err.status}): ${err.message}`,
-      };
-    }
     return {
       result: "unknown",
       text:
-        `No clear answer to "${command}" (${err instanceof Error ? err.message : String(err)}). ` +
+        `No answer to ${sent} (${err instanceof Error ? err.message : String(err)}). ` +
         "It may or may not have reached the machine. Check the machine before sending anything again.",
     };
   }
+  const facts =
+    `Sent: ${sent}\nAt: ${reply.sentAt.toISOString()} (round trip ${reply.roundTripMs} ms)\n` +
+    `Fellow replied: HTTP ${reply.status} ${formatReply(reply)}`;
+  const { body } = reply;
+  if (reply.ok) {
+    return {
+      result: "accepted",
+      body,
+      text:
+        `Fellow's cloud accepted "${req.command}". This does NOT prove the machine acted — ` +
+        `ask the user what the panel and pump did.\n${facts}`,
+    };
+  }
+  if (reply.status < 500) {
+    return { result: "rejected", body, text: `Fellow's cloud refused "${req.command}".\n${facts}` };
+  }
+  return {
+    result: "unknown",
+    body,
+    text:
+      `Fellow's cloud failed while handling "${req.command}". It may or may not have reached the ` +
+      `machine. Check the machine before sending anything again.\n${facts}`,
+  };
+}
+
+/** Fellow refuses a start carrying this field (seen live on 2.5.15). */
+const GUARD_FIELD = "settingsVersion";
+
+/** Names worth asking about: the Aiden's two, then guesses for an espresso start. */
+const CANDIDATE_FIELDS: Record<string, unknown> = {
+  profileId: "",
+  amountOfWater: 0,
+  confirm: true,
+  profile: "",
+  activeProfileId: "",
+  dose: 0,
+  ratio: 0,
+  volume: 0,
+  duration: 0,
+  command: "",
+  action: "",
+  source: "",
+};
+
+/**
+ * Ask which fields `start` accepts without starting anything: Fellow names
+ * every field it does not allow, and the guard field makes it refuse the whole
+ * request. That refusal is observed behaviour, not a guarantee, so callers
+ * still need the user at the machine.
+ */
+export async function checkStartFields(client: SoloClient): Promise<CommandOutcome> {
+  const outcome = await sendCommand(client, {
+    command: "start",
+    body: { [GUARD_FIELD]: Math.floor(Date.now() / 1000), ...CANDIDATE_FIELDS },
+  });
+  const reading =
+    outcome.result === "rejected"
+      ? readFieldCheck(outcome.body)
+      : "Fellow did NOT refuse this as expected, so treat it as a real start and check the machine now.";
+  return { ...outcome, text: `${reading}\n\n${outcome.text}` };
+}
+
+/** Split the candidates by whether Fellow's refusal named them. */
+function readFieldCheck(body: unknown): string {
+  const refused = new Set(forbiddenProperties(body));
+  if (!refused.has(GUARD_FIELD)) {
+    return "Inconclusive: the refusal was not about field names.";
+  }
+  const names = Object.keys(CANDIDATE_FIELDS);
+  const no = names.filter((n) => refused.has(n));
+  const maybe = names.filter((n) => !refused.has(n));
+  if (!no.length) {
+    return "Inconclusive: Fellow named only the guard field, so it may stop at the first problem.";
+  }
+  return [
+    `Not allowed: ${no.join(", ")}`,
+    maybe.length
+      ? `Not refused, so probably real fields: ${maybe.join(", ")}`
+      : "None of the candidates is a real field, so start takes no body we know of.",
+  ].join("\n");
 }

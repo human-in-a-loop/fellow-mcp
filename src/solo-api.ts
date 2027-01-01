@@ -110,6 +110,26 @@ export const SOLO_EDITABLE_FIELDS = [
 
 export type SoloCommand = "start" | "stop";
 
+/** The exact shape of one brew command. Variants live in espresso-control.ts. */
+export interface SoloCommandRequest {
+  command: SoloCommand;
+  /** append `?confirm=true` */
+  confirm?: boolean;
+  /** use `/v2/devices/…` (the Aiden's route) instead of `/v2/solo/devices/…` */
+  sharedRoute?: boolean;
+  body?: Record<string, unknown>;
+}
+
+export interface SoloCommandReply {
+  ok: boolean;
+  status: number;
+  body: unknown;
+  sentAt: Date;
+  roundTripMs: number;
+}
+
+const COMMAND_TIMEOUT_MS = 15_000;
+
 export type SoloProfileCategory = "custom" | "fellow" | "drops" | "unknown";
 
 export function categorizeSolo(p: SoloProfile): SoloProfileCategory {
@@ -158,7 +178,7 @@ function writeBody(profile: SoloProfile): Record<string, unknown> {
  * Pull property names out of a class-validator rejection.
  * Fellow returns e.g. { message: ["property foo should not exist"] }.
  */
-function forbiddenProperties(body: unknown): string[] {
+export function forbiddenProperties(body: unknown): string[] {
   const raw = (body as { message?: unknown })?.message;
   const msgs = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
   const names: string[] = [];
@@ -367,23 +387,34 @@ export class SoloClient {
   }
 
   /**
-   * Send a brew command. The cloud 200-accepts these, but on firmware 2.3.20
-   * the machine ignored `start` and `rinse`, and `stop` was never fired.
+   * Send one brew command and return Fellow's reply as-is, whatever the status.
    *
-   * Never retried: a repeated `start` is a second shot. That is why this opts
-   * out of the forbidden-property retry in `call()`.
-   *
-   * @param stamped  include `settingsVersion`, as every write the machine is
-   *                 known to honour does. The recorded no-op tests sent an
-   *                 empty body, so this variant is untried.
+   * Separate from `call()` on purpose: a repeated `start` is a second shot, so
+   * nothing here may retry, and a refusal is a result worth reading in full
+   * rather than an error to flatten into a message. Throws only when no answer
+   * arrived, which leaves the outcome unknown.
    */
-  async sendCommand(command: SoloCommand, stamped = false): Promise<unknown> {
-    return this.call(
-      "PATCH",
-      `/${command}?confirm=true`,
-      stamped ? { settingsVersion: stamp() } : undefined,
-      0,
+  async sendCommand(req: SoloCommandRequest): Promise<SoloCommandReply> {
+    const { id } = await this.getDevice();
+    const base = req.sharedRoute ? `${API_HOST}/v2` : SOLO_BASE;
+    const sentAt = new Date();
+    const r = await fetch(
+      `${base}/devices/${id}/${req.command}${req.confirm ? "?confirm=true" : ""}`,
+      {
+        method: "PATCH",
+        headers: this.headers(),
+        signal: AbortSignal.timeout(COMMAND_TIMEOUT_MS),
+        ...(req.body ? { body: JSON.stringify(req.body) } : {}),
+      },
     );
+    const text = await r.text();
+    let body: unknown = text || null;
+    try {
+      if (text) body = JSON.parse(text);
+    } catch {
+      // non-JSON body — keep the raw text
+    }
+    return { ok: r.ok, status: r.status, body, sentAt, roundTripMs: Date.now() - sentAt.getTime() };
   }
 
   /**

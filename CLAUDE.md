@@ -34,7 +34,7 @@ Espresso write rules that are easy to get wrong (all learned from live 400s — 
 - `src/index.ts` — Worker entry: HTTP routing, MCP server, tool registration, header auth.
 - `src/fellow-api.ts` — **Aiden** client (list/create/update/delete/share, device info) + shared device discovery and `apiPrefix()`/`isSolo()`.
 - `src/solo-api.ts` — **Espresso Series 1** client for `/v2/solo/…`: allowlist write bodies, `settingsVersion` stamping, DELETE-with-body, forbidden-property retry, `diffSoloEcho`.
-- `src/espresso-control.ts` — start / stop / watch for the Series 1. A 200 from Fellow never proves the machine acted; commands are sent once and never retried.
+- `src/espresso-control.ts` — start / stop / watch for the Series 1. A 200 from Fellow never proves the machine acted; commands are sent once and never retried. Command variants, evidence and results: `docs/series-1-start-stop.md` — record every live test there.
 - `src/shot-log.ts` — user-reported espresso shots in KV, scoped by the signed-in account's device id.
 - `src/espresso-dial-in.ts` — one-change-at-a-time suggestion from a shot and the log (general rules of thumb, not Fellow data).
 - `src/solo-validation.ts` — zod contract for espresso pressure profiles + cross-field consistency checks.
